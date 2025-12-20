@@ -1,0 +1,86 @@
+{% assign primaryTrips = IDX_0.data.entry.arrivalsAndDepartures %}
+{% assign secondaryTrips = IDX_1.data.entry.arrivalsAndDepartures %}
+
+{% assign situations = IDX_1.data.references.situations | concat: IDX_0.data.references.situations %}
+{% assign uniqueSituationIds = situations | map: "id" | uniq | reverse %}
+
+{% assign numPrimaryTripsToShow = primaryTrips.size %}
+{% assign numSecondaryTripsToShow = secondaryTrips.size %}
+
+{% if primaryTrips and primaryTrips != empty %}
+  {% assign primaryHeadsign = primaryTrips[0].tripHeadsign %}
+{% endif %}
+{% if secondaryTrips and secondaryTrips != empty %}
+  {% assign secondaryHeadsign = secondaryTrips[0].tripHeadsign %}
+{% endif %}
+
+{% assign stops = IDX_2.data.references.stops %}
+{% assign parentStops = stops | where: "parent", "" %}
+
+{% assign parentStopId = primaryStop.parent %}
+{% assign parentStop = parentStops | where: "id", parentStopId | first %}
+
+<style type="text/css">
+  .alerts-table {
+    max-height: 35%;
+  }
+</style>
+
+<div class="layout layout--row p--4 gap--xxlarge mb--0" style="position:relative">
+  <div class="flex flex--col flex--stretch-x flex--center gap--none stretch" style="position:relative">
+    
+    <div class="mb--3">
+      <span class="label label--small w--auto label--underline">Schedule</span>
+    </div>
+    
+    <div class="columns time-table mb--4">
+        <div class="column {% if uniqueSituationIds == empty %} gap--medium {% endif %}" data-overflow="true">
+          <div>
+            <span class="title title--small" style="display:block">{{ trmnl.plugin_settings.custom_fields_values.primary_stop_direction | capitalize }}</span>
+            {% if primaryTrips and primaryTrips != empty %}
+              <span class="description">To {{ primaryHeadsign }}</span>
+            {% endif %}
+          </div>
+          {% render "arrivalTimeSlots", trips: {{primaryTrips}}, numTripsToShow: {{numPrimaryTripsToShow}},
+            timestampSize: "value-small", timeOfDaySize: "value--xxsmall"%}
+        </div>
+
+        <div class="column {% if uniqueSituationIds == empty %} gap--medium {% endif %}" data-overflow="true">
+          <div>
+            <span class="title title--small" style="display:block">{{ trmnl.plugin_settings.custom_fields_values.secondary_stop_direction | capitalize }}</span>
+            {% if primaryTrips and primaryTrips != empty%}
+              <span class="description">To {{ secondaryHeadsign }}</span>
+            {% endif %}
+          </div>
+          {% render "arrivalTimeSlots", trips: {{primaryTrips}}, numTripsToShow: {{numPrimaryTripsToShow}},
+            timestampSize: "value--small", timeOfDaySize: "value--xxsmall"%}
+        </div>
+      </div>
+    
+    {%if uniqueSituationIds != empty%}
+    <div class="mb--3">
+      <span class="label label--small w--auto label--underline">Alerts</span>
+    </div>
+    <div class="columns alerts-table">
+      <div class="column" data-overflow="true">
+      
+        {% for situationId in uniqueSituationIds %}
+          {% assign situation = situations | where: "id", situationId | first %}
+          <div class="item">
+            <div class="meta"></div>
+            <div class="content">
+              <span class="description" data-clamp="2">{{situation.summary.value}}</span>
+              <span class="label label--small label--underline">active: {{situation.activeWindows[0].from | divided_by: 1000 | plus: trmnl.user.utc_offset | date: "%D %l:%M %p" }}</span>
+            </div>
+          </div>
+        {% endfor %}
+    
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="title_bar m--0">
+  <span class="title">{{ parentStop.name }} Station</span>
+</div>

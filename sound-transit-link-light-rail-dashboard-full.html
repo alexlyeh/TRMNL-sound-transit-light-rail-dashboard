@@ -1,0 +1,357 @@
+{% assign primaryTrips = IDX_0.data.entry.arrivalsAndDepartures %}
+{% assign secondaryTrips = IDX_1.data.entry.arrivalsAndDepartures %}
+
+{% assign situations = IDX_1.data.references.situations | concat: IDX_0.data.references.situations %}
+{% assign uniqueSituationIds = situations | map: "id" | uniq | reverse %}
+
+{% assign numPrimaryTripsToShow = primaryTrips.size %}
+{% assign numSecondaryTripsToShow = secondaryTrips.size %}
+
+{% if primaryTrips and primaryTrips != empty %}
+  {% assign primaryHeadsign = primaryTrips[0].tripHeadsign %}
+{% endif %}
+{% if secondaryTrips and secondaryTrips != empty %}
+  {% assign secondaryHeadsign = secondaryTrips[0].tripHeadsign %}
+{% endif %}
+
+{% assign stops = IDX_2.data.references.stops %}
+{% assign parentStops = stops | where: "parent", "" %}
+
+{% assign primaryStopId = trmnl.plugin_settings.custom_fields_values.primary_stop_id %}
+{% assign secondaryStopId = trmnl.plugin_settings.custom_fields_values.secondary_stop_id %}
+{% assign primaryStop = stops | where: "id", primaryStopId | first %}
+{% assign secondaryStop = stops | where: "id", secondaryStopId | first %}
+{% assign parentStopId = primaryStop.parent %}
+{% assign parentStop = parentStops | where: "id", parentStopId | first %}
+
+{% if trmnl.plugin_settings.custom_fields_values.route_id == "40_2LINE" %}
+  {% assign logoUrl = "https://www.soundtransit.org/sites/default/files/2025-06/Digital_2-Line.svg" %}
+{% elsif trmnl.plugin_settings.custom_fields_values.route_id == "40_TLINE" %}
+  {% assign logoUrl = "https://www.soundtransit.org/sites/default/files/2025-06/Digital_T-Line.svg" %}
+{% else %}
+  {% assign logoUrl = "https://www.soundtransit.org/sites/default/files/2025-06/Digital_1%20Line.svg" %}
+{% endif %}
+
+<!-- 
+Todo:
+1. fix schedule and alerts container flex sizing
+-->
+
+<script src="https://cdn.jsdelivr.net/npm/@mapbox/polyline@1.2.1/src/polyline.min.js"></script>
+
+<style type="text/css">
+  .route-line {
+    fill: none;
+    stroke: gainsboro;
+    stroke-width: 7;
+  }
+
+  .logo {
+    width: 20px;
+    height: 20px;
+  }
+
+  .alerts-table {
+    max-height: 35%;
+  }
+
+  .target-stop {
+    fill: white;
+    stroke: dimgray;
+    stroke-width: 2;
+  }
+
+  .active-train {
+    fill: black;
+  }
+
+  .stop {
+    fill: white;
+    stroke: dimgray;
+    stroke-width: 2;
+  }
+</style>
+
+<div class="layout layout--row p--4 gap--xxlarge mb--0" style="position:relative">
+  <div class="stretch" style="position:relative">
+    <div class="logo-title w--full" style="position:absolute">
+      <img class="logo" src="{{ logoUrl }}" class="image-dither"/>
+      <span class="title">Line</span>
+    </div>
+    <svg id="route" xmlns="http://www.w3.org/2000/svg" class="w--full h--full" viewBox="0 0 1 1" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+  <div class="divider--v"></div> 
+  <div class="flex flex--col flex--stretch-x flex--center gap--none stretch" style="position:relative">
+    <div class="mb--3">
+      <span class="label label--small w--auto label--underline">Schedule</span>
+    </div>
+    <div class="columns time-table mb--4">
+        <div class="column {% if uniqueSituationIds == empty %} gap--medium {% endif %}" data-overflow="true">
+          <div>
+            <span class="title title--small" style="display:block">{{ trmnl.plugin_settings.custom_fields_values.primary_stop_direction | capitalize }}</span>
+            {% if primaryTrips and primaryTrips != empty %}
+              <span class="description">To {{ primaryHeadsign }}</span>
+            {% endif %}
+          </div>
+          {% render "arrivalTimeSlots", trips: {{primaryTrips}}, numTripsToShow: {{numPrimaryTripsToShow}},
+            timestampSize: "value--small", timeOfDaySize: "value--xxsmall", trmnl: {{trmnl}} %}
+        </div>
+        <div class="column {% if uniqueSituationIds == empty %} gap--medium {% endif %}" data-overflow="true">
+          <div>
+            <span class="title title--small" style="display:block">{{ trmnl.plugin_settings.custom_fields_values.secondary_stop_direction | capitalize }}</span>
+            {% if secondaryTrips and secondaryTrips != empty%}
+              <span class="description">To {{ secondaryHeadsign }}</span>
+            {% endif %}
+          </div>
+          {% render "arrivalTimeSlots", trips: {{secondaryTrips}}, numTripsToShow: {{numSecondaryTripsToShow}},
+            timestampSize: "value--small", timeOfDaySize: "value--xxsmall" trmnl: {{trmnl}} %}
+        </div>
+      </div>
+    {%if uniqueSituationIds != empty%}
+    <div class="mb--3">
+      <span class="label label--small w--auto label--underline">Alerts</span>
+    </div>
+    <div class="columns alerts-table">
+      <div class="column" data-overflow="true">
+        {% for situationId in uniqueSituationIds %}
+          {% assign situation = situations | where: "id", situationId | first %}
+          <div class="item">
+            <div class="meta"></div>
+            <div class="content">
+              <span class="description" data-clamp="2">{{situation.summary.value}}</span>
+              <span class="label label--small label--underline">active: {{situation.activeWindows[0].from | divided_by: 1000 | plus: trmnl.user.utc_offset | date: "%D %l:%M %p" }}</span>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="title_bar m--0">
+  <span class="title">{{ parentStop.name }} Station</span>
+</div>
+
+<script>
+  const PADDING_RATIO = 0.05;
+  const BASE_SVG_WIDTH = 300;
+  const BASE_SVG_HEIGHT = 300;
+  const MIN_PIXEL_DIST_BETWEEN_STOPS = 12;
+  const TRIP_INDICATOR_SIZE = 6;
+  const STOP_INDICATOR_RADIUS = 3.5;
+  const TARGET_STOP_INDICATOR_NUM_STAR_POINTS = 5;
+  const TARGET_STOP_INDICATOR_INNER_RADIUS = 4;
+  const TARGET_STOP_INDICATOR_OUTER_RADIUS = 6;
+
+  const targetStop = {{ parentStop | json }}
+  const targetStopId = targetStop.id;
+  const stopsForRouteResponse = {{ IDX_2 | json }};
+  const encodedPolylines = stopsForRouteResponse.data.entry
+    .stopGroupings[0]
+    .stopGroups[0]
+    .polylines
+    .map(polyline => polyline.points);
+
+  const stopsMap = new Map(
+    stopsForRouteResponse.data.references.stops
+      .filter(stop => stop.parent === "")
+      .map(stop => [stop.id, stop])
+  );
+  const stopPoints = [...stopsMap.values()];
+
+  const primaryTripsResponse = {{ IDX_0 | json }}; 
+  const secondaryTripsResponse = {{ IDX_1 | json }}; 
+  const combinedTripPositions = getInProgressTripData(primaryTripsResponse)
+    .concat(getInProgressTripData(secondaryTripsResponse));
+
+  // Decode polyline points
+  const polylinePointsList = encodedPolylines.map(encodedPolyline => {
+    return polyline.decode(encodedPolyline)
+      .map(coordinatePair => {
+        return { lat: parseFloat(coordinatePair[0]), lon: parseFloat(coordinatePair[1]) };
+      });
+  });
+
+  // Bounding box
+  const allPoints = polylinePointsList.flat();
+  const lats = allPoints.map(p => p.lat);
+  const lons = allPoints.map(p => p.lon);
+  let minLat = Math.min(...lats);
+  let maxLat = Math.max(...lats);
+  let minLon = Math.min(...lons);
+  let maxLon = Math.max(...lons);
+  
+  const routeWidth = maxLon - minLon;
+  const routeHeight = maxLat - minLat;
+  
+  // Set padding based on size we need to render the route
+  const padLon = routeWidth * PADDING_RATIO;
+  const padLat = routeHeight * PADDING_RATIO;
+  
+  minLat -= padLat;
+  maxLat += padLat;
+  minLon -= padLon;
+  maxLon += padLon;
+
+  const ratio = routeWidth / routeHeight;
+  const svgWidth = BASE_SVG_WIDTH * ratio;
+  const svgHeight = BASE_SVG_HEIGHT;
+
+  const svg = document.getElementById("route");
+  svg.setAttribute("viewBox", `0 0 ${svgWidth} ${svgHeight}`);
+
+  // render the polylines for the route
+  polylinePointsList.forEach(polylinePoints => {
+    const svgPoints = polylinePoints.map(p => {
+      const pixelCoords = toNormalizedPixel(p)
+      return `${pixelCoords.x},${pixelCoords.y}`;
+    });
+
+    const polylineElement = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    polylineElement.setAttribute("points", svgPoints);
+    polylineElement.setAttribute("class", "route-line");
+    svg.appendChild(polylineElement);
+  });
+  
+  // filter out stops that are visually too close to each other to render neatly
+  const stopsToRender = filterCloseStops(stopPoints, targetStop, MIN_PIXEL_DIST_BETWEEN_STOPS);
+
+  // render all stops after filter as a circle except for the target stop
+  stopsToRender.forEach(p => {
+    const pixelCoords = toNormalizedPixel(p);
+    if (p.id != targetStopId) {
+      const circle = createStopIndicator(pixelCoords, STOP_INDICATOR_RADIUS);
+      svg.appendChild(circle);
+    }
+  });
+
+  // render the target stop as a star
+  createTargetStopIndicator(targetStop);
+
+  // render all active light rail trains as a triangle
+  combinedTripPositions.forEach(p => {
+    const pixelCoords = toNormalizedPixel(p);
+    const triangle = createTripIndicator(pixelCoords, p.orientation);
+    svg.appendChild(triangle);
+  });
+
+
+  /***********************************/
+  /********* Helper Functions ********/
+  /***********************************/
+
+  function getInProgressTripData(response) {
+    return response.data.entry.arrivalsAndDepartures
+      .filter(tripData => tripData.tripStatus.phase == "in_progress")
+      .map(tripData => {
+        return { 
+          lat: tripData.tripStatus.position.lat, 
+          lon: tripData.tripStatus.position.lon,
+          orientation: tripData.tripStatus.orientation,
+          predictedArrivalTime: tripData.predictedArrivalTime
+        };
+      });
+  }
+
+  function toNormalizedPixel(p) {
+    const x = ((p.lon - minLon) / (maxLon - minLon)) * svgWidth;
+    const y = ((maxLat - p.lat) / (maxLat - minLat)) * svgHeight;
+    return { x, y };
+  }
+
+  function calcDistance(stop1, stop2) {
+    const pixelCoords1 = toNormalizedPixel(stop1)
+    const pixelCoords2 = toNormalizedPixel(stop2)
+    const dx = pixelCoords1.x - pixelCoords2.x;
+    const dy = pixelCoords1.y - pixelCoords2.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function filterCloseStops(stops, target, minDist) {
+    // calc dist between each stop and target stop and sort from closest to farthest
+    const stopsSotredByDistFromTarget = stops
+      .map(s => ({ stop: s, dist: calcDistance(s, target) }))
+      .sort((a, b) => a.dist - b.dist);
+  
+    const stopsToKeep = [];
+    for (const stopDist of stopsSotredByDistFromTarget) {
+      if (stopDist.stop.id == targetStopId) continue;
+      
+      // too close to target
+      if (calcDistance(stopDist.stop, target) < minDist) continue;
+
+      const tooClose = stopsToKeep.some(s => calcDistance(stopDist.stop, s) < minDist);
+      if (tooClose) continue;
+
+      stopsToKeep.push(stopDist.stop);
+    }
+
+    return stopsToKeep;
+  }
+
+  function createStarPoints(cx, cy, spikes, outerRadius, innerRadius) {
+    const points = [];
+    const step = Math.PI / spikes;
+  
+    let rot = Math.PI / 2 * 3;
+    let x = cx;
+    let y = cy;
+  
+    for (let i = 0; i < spikes; i++) {
+      x = cx + Math.cos(rot) * outerRadius;
+      y = cy + Math.sin(rot) * outerRadius;
+      points.push(`${x},${y}`);
+      rot += step;
+  
+      x = cx + Math.cos(rot) * innerRadius;
+      y = cy + Math.sin(rot) * innerRadius;
+      points.push(`${x},${y}`);
+      rot += step;
+    }
+  
+    return points.join(" ");
+  }
+
+  function createTargetStopIndicator(p) {
+      const pixelCoords = toNormalizedPixel(p);
+    
+      const star = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+      star.setAttribute("class", "target-stop");
+      
+      const starPoints = createStarPoints(pixelCoords.x, pixelCoords.y, TARGET_STOP_INDICATOR_NUM_STAR_POINTS,
+        TARGET_STOP_INDICATOR_INNER_RADIUS, TARGET_STOP_INDICATOR_OUTER_RADIUS);
+      star.setAttribute("points", starPoints);
+      star.setAttribute("transform", `rotate(180, ${pixelCoords.x}, ${pixelCoords.y})`);
+      svg.appendChild(star);
+  }
+
+  function createTrianglePoints(x, y, size) {
+    const half = size / 2;
+    // Upward triangle: tip at (x, y), base below
+    return [
+      `${x},${y - half}`,           // tip
+      `${x - half},${y + half}`,    // bottom-left
+      `${x + half},${y + half}`     // bottom-right
+    ].join(" ");
+  }
+
+  function createTripIndicator(coords, orientation) {
+    const triangle = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    triangle.setAttribute("points", createTrianglePoints(coords.x, coords.y, TRIP_INDICATOR_SIZE));
+    triangle.setAttribute("transform", `rotate(${90-orientation}, ${coords.x}, ${coords.y})`);
+    triangle.setAttribute("class", "active-train");
+
+    return triangle;
+  }
+
+  function createStopIndicator(coords, radius) {
+    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    circle.setAttribute("cx", coords.x);
+    circle.setAttribute("cy", coords.y);
+    circle.setAttribute("r", radius);
+    circle.setAttribute("class", "stop");
+
+    return circle;
+  }
+</script>

@@ -1,0 +1,44 @@
+<!-- shared markup -->
+{% template arrivalTimeSlots %}
+  {% for trip in trips limit:numTripsToShow %}
+    {% if trip.predicted %}
+      {% assign arrivalTime = trip.predictedArrivalTime %}
+    {% else %}
+      {% assign arrivalTime = trip.scheduledArrivalTime %}
+    {% endif %}
+    {% assign localizedArrivalTime = arrivalTime | divided_by: 1000 | plus: {{trmnl.user.utc_offset}} %}
+    {% assign arrivalTimestamp = localizedArrivalTime | date: "%l:%M" %}
+    {% assign timeOfDay = localizedArrivalTime | date: "%p" %}
+  
+    {% if forloop.index == 1 %}
+      {% render "arrivalTimeSlot", emphasisValue: 3, textColor: "black", orderText: "arriving", timestampSize: {{timestampSize}},
+        timeOfDaySize: {{timeOfDaySize}}, arrivalTimestamp: {{arrivalTimestamp}}, timeOfDay: {{timeOfDay}}, labelModifier: "label--inverted" %}
+    {% elsif forloop.index == 2 %}
+      {% render "arrivalTimeSlot", emphasisValue: 2, textColor: "gray-35", orderText: "next", timestampSize: {{timestampSize}},
+        timeOfDaySize: {{timeOfDaySize}}, arrivalTimestamp: {{arrivalTimestamp}}, timeOfDay: {{timeOfDay}}, labelModifier: "label--outline" %}
+    {% else %}
+      {% render "arrivalTimeSlot", emphasisValue: 1, textColor: "gray-50", orderText: "later", timestampSize: {{timestampSize}},
+        timeOfDaySize: {{timeOfDaySize}}, arrivalTimestamp: {{arrivalTimestamp}}, timeOfDay: {{timeOfDay}}, labelModifier: "" %}
+    {% endif %}
+  {% else %}
+    <div class="item">
+      <div class="meta"></div>
+      <div class="content text--gray-50">
+        <span class="label label--small">no trains currently running</span>
+      </div>
+    </div>
+  {% endfor %}
+{% endtemplate %}
+
+{% template arrivalTimeSlot %}
+  <div class="item item--emphasis-{{emphasisValue}}">
+    <div class="meta"></div>
+    <div class="content text--{{textColor}}">
+      <span class="label label--small {{labelModifier}} mb--1">{{orderText}}</span>
+      <span>
+        <span class="value {{timestampSize}}">{{arrivalTimestamp}}</span>
+        <span class="value {{timeOfDaySize}}">{{timeOfDay}}</span>
+      </span>
+    </div>
+  </div>
+{% endtemplate %}

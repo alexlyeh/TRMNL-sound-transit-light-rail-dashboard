@@ -1,0 +1,53 @@
+{% assign primaryTrips = IDX_0.data.entry.arrivalsAndDepartures %}
+{% assign secondaryTrips = IDX_1.data.entry.arrivalsAndDepartures %}
+
+{% assign numPrimaryTripsToShow = primaryTrips.size %}
+{% assign numSecondaryTripsToShow = secondaryTrips.size %}
+
+{% if primaryTrips and primaryTrips != empty %}
+  {% assign primaryHeadsign = primaryTrips[0].tripHeadsign %}
+{% endif %}
+{% if secondaryTrips and secondaryTrips != empty %}
+  {% assign secondaryHeadsign = secondaryTrips[0].tripHeadsign %}
+{% endif %}
+
+{% assign stops = IDX_2.data.references.stops %}
+{% assign parentStops = stops | where: "parent", "" %}
+
+{% assign parentStopId = primaryStop.parent %}
+{% assign parentStop = parentStops | where: "id", parentStopId | first %}
+
+<style type="text/css">
+</style>
+
+<div class="layout layout--row layout--left layout--stretch mb--0" style="position:relative">
+  <div>
+    <div class="mb--1">
+      <span class="title title--small" style="display:block">{{ trmnl.plugin_settings.custom_fields_values.primary_stop_direction | capitalize }}</span>
+      {% if primaryTrips and primaryTrips != empty %}
+        <span class="description">To {{ primaryHeadsign }}</span>
+      {% endif %}
+    </div>
+    <div class="flex flex--col flex--left" data-overflow="true">
+      {% render "arrivalTimeSlots", trips: {{primaryTrips}}, numTripsToShow: {{numPrimaryTripsToShow}},
+        timestampSize: "value", timeOfDaySize: "value--small", trmnl: {{trmnl}} %}
+    </div>
+  </div>
+  <div>
+    <div class="mb--1">
+      <span class="title title--small" style="display:block">{{ trmnl.plugin_settings.custom_fields_values.secondary_stop_direction | capitalize }}</span>
+      {% if primaryTrips and primaryTrips != empty%}
+        <span class="description">To {{ secondaryHeadsign }}</span>
+      {% endif %}
+    </div>
+    <div class="flex flex--col flex--left" data-overflow="true">
+      {% render "arrivalTimeSlots", trips: {{primaryTrips}}, numTripsToShow: {{numPrimaryTripsToShow}},
+        timestampSize: "value", timeOfDaySize: "value--small", trmnl: {{trmnl}} %}
+    </div>
+  </div>
+</div>
+
+<div class="title_bar m--0">
+  <span class="title">{{ parentStop.name }} Station</span>
+</div>
+ 
